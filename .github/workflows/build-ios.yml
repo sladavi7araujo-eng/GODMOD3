@@ -1,0 +1,60 @@
+name: Build GODMOD3 iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Preparar arquivos do site para o app
+        run: |
+          mkdir -p www
+          cp -r * www/ 2>/dev/null || true
+          rm -rf www/.github www/www
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configurar projeto Capacitor e iOS
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/ios
+          npx cap init GODMOD3 com.godmod3.app --web-dir www
+          npx cap add ios
+
+      - name: Definir versão mínima para iOS 16.0
+        run: |
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 16.0;/g' ios/App/App.xcodeproj/project.pbxproj
+
+      - name: Compilar aplicativo sem assinatura (Xcode)
+        run: |
+          cd ios/App
+          xcodebuild -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR=build
+
+      - name: Empacotar arquivo .IPA
+        run: |
+          mkdir -p Payload
+          cp -r ios/App/build/App.app Payload/
+          zip -r GODMOD3.ipa Payload
+
+      - name: Disponibilizar .IPA para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: GODMOD3-iOS
+          path: GODMOD3.ipa
